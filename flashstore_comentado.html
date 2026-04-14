@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlashStore™ — Servidor en Crisis</title>
+
+<!-- Brython: intérprete que permite ejecutar Python directamente en el navegador -->
+<script src="https://cdn.jsdelivr.net/npm/brython@3.12.0/brython.min.js"></script>
+<!-- Librería estándar de Brython (necesaria para módulos como math) -->
+<script src="https://cdn.jsdelivr.net/npm/brython@3.12.0/brython_stdlib.js"></script>
+
+<!-- Google Fonts: tres fuentes para distintos roles visuales -->
+<!-- Playfair Display → títulos y valores grandes (serif elegante) -->
+<!-- DM Sans         → texto general (sans-serif limpia) -->
+<!-- DM Mono         → fórmulas y valores numéricos (monoespaciada) -->
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+  /* ══════════════════════════════════════════════════════
+     VARIABLES CSS (Custom Properties)
+     Paleta completa del tema en grupos de color.
+     Usar variables facilita mantener coherencia visual
+     y cambiar el tema desde un solo lugar.
+     ══════════════════════════════════════════════════════ */
+  :root {
+    /* Rosa — alertas de colapso y acentos de peligro */
+    --rose:    #f9c6c9;
+    --rose-d:  #e8848c;
+    --rose-dk: #b84d5a;
+
+    /* Lavanda — color principal de la interfaz / Fase 1 */
+    --lavender:#d4c5f9;
+    --lav-d:   #9b7fe8;
+    --lav-dk:  #5e3fa3;
+
+    /* Menta — confirmaciones y valores seguros / Fase 2 */
+    --mint:    #b8f0dc;
+    --mint-d:  #5ecfa4;
+    --mint-dk: #1e7a58;
+
+    /* Durazno — advertencias y constantes / Fase 3 */
+    --peach:   #ffdab5;
+    --peach-d: #f4a35c;
+    --peach-dk:#b05e15;
+
+    /* Cielo — condición inicial y cálculos / Fase 4 */
+    --sky:     #b8dffe;
+    --sky-d:   #5db0f0;
+    --sky-dk:  #1a5fa0;
+
+    /* Neutros — fondo de página, tarjetas, texto e interfaces */
+    --cream:   #fdf8f2;   /* fondo cálido de la página */
+    --paper:   #fffdf9;   /* fondo de cada tarjeta */
+    --ink:     #2a1f3d;   /* texto principal */
+    --ink-soft:#6b5f82;   /* texto secundario */
+    --ink-dim: #a394b8;   /* texto tenue / placeholders */
+    --border:  #ede5f7;   /* bordes suaves */
+    --shadow:  rgba(100,70,150,0.10); /* sombra general */
+  }
+
+  /* ══════════════════════════════════════════════════════
+     RESET BÁSICO
+     Elimina márgenes y rellenos por defecto del navegador.
+     box-sizing:border-box hace que padding y border
+     queden incluidos dentro del width/height declarado.
+     ══════════════════════════════════════════════════════ */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* ══════════════════════════════════════════════════════
+     BODY
+     Fondo crema, tipografía base DM Sans,
+     sin scroll horizontal.
+     ══════════════════════════════════════════════════════ */
+  body {
+    background: var(--cream);
+    color: var(--ink);
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 400;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ══════════════════════════════════════════════════════
+     FONDO DECORATIVO (pseudo-elemento ::before del body)
+     Tres gradientes radiales superpuestos crean una
+     atmósfera suave en esquinas y centro de la pantalla.
+     - position:fixed  → se ancla al viewport (no se mueve al hacer scroll)
+     - inset:0         → ocupa todo el viewport
+     - pointer-events:none → no bloquea clics del usuario
+     - z-index:0       → queda detrás de todo el contenido
+     ══════════════════════════════════════════════════════ */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 10% 20%, rgba(212,197,249,0.35) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 60% at 90% 80%, rgba(249,198,201,0.30) 0%, transparent 55%),
+      radial-gradient(ellipse 40% 40% at 50% 50%, rgba(184,240,220,0.18) 0%, transparent 60%);
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ══════════════════════════════════════════════════════
+     CONTENEDOR PRINCIPAL
+     Limita el ancho a 860px y centra el contenido.
+     z-index:1 lo coloca sobre el fondo decorativo.
+     ══════════════════════════════════════════════════════ */
+  .container { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+
+  /* ══════════════════════════════════════════════════════
+     HEADER
+     ══════════════════════════════════════════════════════ */
+  header { text-align: center; margin-bottom: 3.5rem; }
+
+  /* Chip/badge decorativo — el símbolo ◆ lo genera ::before */
+  .logo-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--lavender); color: var(--lav-dk);
+    border-radius: 999px; padding: 5px 18px; font-size: 11px; font-weight: 500;
+    letter-spacing: .12em; text-transform: uppercase; margin-bottom: 1.2rem;
+  }
+  .logo-chip::before { content: '◆'; font-size: 8px; }
+
+  /* Título H1 con tamaño fluido usando clamp()
+     mínimo: 2.2rem | ideal: 6vw | máximo: 3.8rem */
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.2rem, 6vw, 3.8rem);
+    font-weight: 700; line-height: 1.1;
+    color: var(--ink);
+  }
+  /* Énfasis cursivo dentro del H1 */
+  h1 em { font-style: italic; color: var(--lav-dk); }
+
+  .subtitle { font-size: 15px; color: var(--ink-soft); margin-top: .6rem; line-height: 1.6; max-width: 500px; margin-left: auto; margin-right: auto; }
+
+  /* ══════════════════════════════════════════════════════
+     PUNTOS DECORATIVOS
+     Cuatro círculos de colores bajo el subtítulo.
+     ══════════════════════════════════════════════════════ */
+  .dots-row { display: flex; gap: 6px; justify-content: center; margin: 1.5rem 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.rose { background: var(--rose-d); }
+  .dot.lav  { background: var(--lav-d); }
+  .dot.mint { background: var(--mint-d); }
+  .dot.peach{ background: var(--peach-d); }
+
+  /* ══════════════════════════════════════════════════════
+     TARJETAS (CARDS)
+     Animación de entrada con opacity y transform.
+     Estado inicial: invisible y desplazada 18px hacia abajo.
+     La clase .visible (agregada por JS/Python) la lleva
+     a su posición y opacidad final con transición suave.
+     ══════════════════════════════════════════════════════ */
+  .card {
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 2rem 2rem 1.8rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 32px var(--shadow);
+    position: relative;
+    overflow: hidden; /* evita que los pseudo-elementos desborden */
+    /* Estado inicial de la animación de entrada */
+    opacity: 0; transform: translateY(18px);
+    transition: opacity .55s ease, transform .55s ease;
+  }
+  /* Estado final — Python agrega esta clase con un pequeño delay */
+  .card.visible { opacity: 1; transform: none; }
+
+  /* Barra de color en la parte superior de cada tarjeta */
+  .card::before {
+    content: ''; position: absolute;
+    top: 0; left: 0; right: 0; height: 4px;
+    border-radius: 24px 24px 0 0;
+  }
+  /* Gradiente de la barra según el color temático de la tarjeta */
+  .card.c-rose::before   { background: linear-gradient(90deg, var(--rose), var(--peach)); }
+  .card.c-lav::before    { background: linear-gradient(90deg, var(--lavender), var(--sky)); }
+  .card.c-mint::before   { background: linear-gradient(90deg, var(--mint), var(--sky)); }
+  .card.c-peach::before  { background: linear-gradient(90deg, var(--peach), var(--rose)); }
+  .card.c-sky::before    { background: linear-gradient(90deg, var(--sky), var(--lavender)); }
+
+  /* ══════════════════════════════════════════════════════
+     ENCABEZADO INTERNO DE TARJETA
+     Fila con la píldora de fase y el título de la sección.
+     ══════════════════════════════════════════════════════ */
+  .card-top { display: flex; align-items: center; gap: 12px; margin-bottom: 1.4rem; }
+
+  /* Píldoras "Fase N" — color distinto por cada fase */
+  .phase-pill {
+    font-size: 10px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase;
+    padding: 4px 12px; border-radius: 999px;
+  }
+  .phase-pill.p1 { background: var(--lavender); color: var(--lav-dk); }
+  .phase-pill.p2 { background: var(--mint);     color: var(--mint-dk); }
+  .phase-pill.p3 { background: var(--peach);    color: var(--peach-dk); }
+  .phase-pill.p4 { background: var(--rose);     color: var(--rose-dk); }
+  .phase-pill.p5 { background: var(--sky);      color: var(--sky-dk); }
+
+  /* Título de la tarjeta en fuente serif */
+  .card-title { font-family: 'Playfair Display', serif; font-size: 1.15rem; color: var(--ink); }
+
+  /* ══════════════════════════════════════════════════════
+     CAMPOS DE FORMULARIO
+     ══════════════════════════════════════════════════════ */
+  .field { margin-bottom: 1rem; }
+  .field label { display: block; font-size: 12px; font-weight: 500; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: .03em; }
+
+  /* Inputs — fondo crema, borde suave, tipografía monoespaciada */
+  .field input[type=text], .field input[type=number] {
+    width: 100%; background: var(--cream); border: 1.5px solid var(--border);
+    border-radius: 12px; padding: 12px 16px; font-size: 15px; font-family: 'DM Mono', monospace;
+    color: var(--ink); outline: none; transition: border-color .2s, box-shadow .2s;
+  }
+  /* Estado de foco: borde lavanda + resplandor suave */
+  .field input:focus { border-color: var(--lav-d); box-shadow: 0 0 0 3px rgba(155,127,232,0.15); }
+
+  /* Grid de 2 columnas para los 4 parámetros numéricos */
+  .input-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* ══════════════════════════════════════════════════════
+     BOTONES
+     Hover: sube 2px con sombra / Active: vuelve a lugar
+     ══════════════════════════════════════════════════════ */
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 13px 28px; border: none; border-radius: 14px; cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 500;
+    transition: transform .18s, box-shadow .18s;
+  }
+  .btn:hover  { transform: translateY(-2px); box-shadow: 0 6px 24px var(--shadow); }
+  .btn:active { transform: translateY(0); }
+  /* Variante lavanda — botón de validar modelo */
+  .btn-lav  { background: linear-gradient(135deg, var(--lavender), #c2b0f5); color: var(--lav-dk); }
+  /* Variante menta — botón de resolver */
+  .btn-mint { background: linear-gradient(135deg, var(--mint),     #9ee8cc); color: var(--mint-dk); }
+  .btn svg  { width: 16px; height: 16px; }
+
+  /* ══════════════════════════════════════════════════════
+     BLOQUES MATEMÁTICOS
+     Contenedor de pasos algebraicos con tipografía
+     monoespaciada para las fórmulas matemáticas.
+     ══════════════════════════════════════════════════════ */
+  .math-block {
+    background: var(--cream); border: 1px solid var(--border); border-radius: 16px;
+    padding: 1.3rem 1.5rem; font-family: 'DM Mono', monospace; font-size: 13px;
+    line-height: 2; color: var(--ink); margin: 1rem 0; position: relative;
+  }
+
+  /* Etiqueta de sección del bloque (ej. "Separación de variables") */
+  .math-block .blabel {
+    display: inline-block; font-size: 10px; font-weight: 500; letter-spacing: .1em;
+    text-transform: uppercase; margin-bottom: 10px; padding: 3px 10px; border-radius: 999px;
+  }
+  /* Colores de las etiquetas según la fase correspondiente */
+  .blabel.lav   { background: var(--lavender); color: var(--lav-dk); }
+  .blabel.mint  { background: var(--mint);     color: var(--mint-dk); }
+  .blabel.peach { background: var(--peach);    color: var(--peach-dk); }
+  .blabel.rose  { background: var(--rose);     color: var(--rose-dk); }
+  .blabel.sky   { background: var(--sky);      color: var(--sky-dk); }
+
+  /* Fila de un paso: número de paso + contenido de la fórmula */
+  .step { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+
+  /* Círculo numerado de cada paso matemático */
+  .sn {
+    flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 500; font-family: 'DM Sans', sans-serif;
+  }
+  /* Colores de los círculos según la fase */
+  .sn.lav   { background: var(--lavender); color: var(--lav-dk); }
+  .sn.mint  { background: var(--mint);     color: var(--mint-dk); }
+  .sn.peach { background: var(--peach);    color: var(--peach-dk); }
+  .sn.rose  { background: var(--rose);     color: var(--rose-dk); }
+  .sn.sky   { background: var(--sky);      color: var(--sky-dk); }
+
+  /* Texto destacado dentro de los pasos (resultado o valor importante) */
+  .hl-lav   { color: var(--lav-dk); font-weight: 500; }
+  .hl-mint  { color: var(--mint-dk); font-weight: 500; }
+  .hl-peach { color: var(--peach-dk); font-weight: 500; }
+  .hl-rose  { color: var(--rose-dk); font-weight: 500; }
+  .hl-sky   { color: var(--sky-dk); font-weight: 500; }
+
+  /* ══════════════════════════════════════════════════════
+     TABLA DE CONDICIONES (Fase 3)
+     overflow:hidden en el wrapper hace que las esquinas
+     de la tabla respeten el border-radius del contenedor.
+     ══════════════════════════════════════════════════════ */
+  .tbl-wrap { border-radius: 16px; overflow: hidden; border: 1px solid var(--border); margin: 1rem 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead { background: var(--lavender); } /* encabezado en lavanda */
+  th { padding: 10px 16px; text-align: left; font-size: 11px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--lav-dk); }
+  td { padding: 10px 16px; border-top: 1px solid var(--border); color: var(--ink); font-family: 'DM Mono', monospace; font-size: 12.5px; }
+  tr:hover td { background: rgba(212,197,249,.12); } /* tinte lavanda suave en hover */
+
+  /* Tags de estado dentro de la tabla */
+  .tag { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 10px; font-weight: 500; font-family: 'DM Sans', sans-serif; }
+  .tag-known { background: var(--mint);  color: var(--mint-dk); }  /* dato dado */
+  .tag-find  { background: var(--peach); color: var(--peach-dk); } /* por calcular */
+
+  /* Columna del símbolo matemático: más grande y en lavanda */
+  td.sym { font-size: 14px; font-weight: 500; color: var(--lav-dk); }
+
+  /* ══════════════════════════════════════════════════════
+     MÉTRICAS (Fase 5)
+     Grid de 2 columnas con tarjetas de resultado clave.
+     ══════════════════════════════════════════════════════ */
+  .metrics-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 1rem 0; }
+  .metric { background: var(--cream); border: 1px solid var(--border); border-radius: 16px; padding: 1.1rem 1.3rem; }
+  .metric .ml { font-size: 11px; color: var(--ink-dim); margin-bottom: 6px; font-weight: 500; text-transform: uppercase; letter-spacing: .07em; }
+  .metric .mv { font-size: 1.7rem; font-weight: 700; font-family: 'Playfair Display', serif; }
+  /* Colores de estado para el valor de la métrica */
+  .metric.danger .mv { color: var(--rose-dk); } /* colapso detectado */
+  .metric.safe  .mv  { color: var(--mint-dk); } /* sistema estable */
+
+  /* ══════════════════════════════════════════════════════
+     ALERTAS DE ESTADO (Fase 5)
+     Aparecen según si hay colapso o no.
+     ══════════════════════════════════════════════════════ */
+  .alert { border-radius: 16px; padding: 14px 20px; font-size: 14px; font-weight: 500; margin-bottom: 1rem; display: flex; align-items: center; gap: 10px; }
+  .alert-danger { background: var(--rose); color: var(--rose-dk); border: 1px solid var(--rose-d); }  /* colapso */
+  .alert-safe   { background: var(--mint); color: var(--mint-dk); border: 1px solid var(--mint-d); }  /* estable */
+  .alert-icon { font-size: 20px; }
+
+  /* ══════════════════════════════════════════════════════
+     CANVAS / GRÁFICA
+     El <canvas> ocupa todo el ancho y tiene altura fija.
+     overflow:hidden en el wrapper respeta border-radius.
+     ══════════════════════════════════════════════════════ */
+  .canvas-wrap { border-radius: 20px; overflow: hidden; border: 1px solid var(--border); margin-top: 1rem; background: var(--cream); }
+  canvas { width: 100%; height: 280px; display: block; }
+
+  /* ══════════════════════════════════════════════════════
+     DIVISOR CON ETIQUETA CENTRAL
+     Las dos líneas laterales se generan con ::before y ::after.
+     flex:1 hace que se estiren para llenar el espacio.
+     ══════════════════════════════════════════════════════ */
+  .divider { display: flex; align-items: center; gap: 12px; margin: 0.5rem 0 1rem; }
+  .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .divider span { font-size: 11px; color: var(--ink-dim); letter-spacing: .08em; text-transform: uppercase; }
+
+  /* ══════════════════════════════════════════════════════
+     UTILIDAD: OCULTAR ELEMENTOS
+     Python agrega/quita esta clase para mostrar tarjetas
+     progresivamente. !important evita que otras reglas
+     la sobreescriban accidentalmente.
+     ══════════════════════════════════════════════════════ */
+  .hidden { display: none !important; }
+
+  /* ══════════════════════════════════════════════════════
+     DECORACIÓN DE ESQUINA
+     Símbolo matemático grande y casi invisible en la
+     esquina inferior derecha de cada tarjeta.
+     pointer-events:none evita que interfiera con clics.
+     ══════════════════════════════════════════════════════ */
+  .corner-art {
+    position: absolute; bottom: 16px; right: 20px;
+    font-size: 64px; opacity: .07; pointer-events: none;
+    font-family: 'Playfair Display', serif; line-height: 1;
+  }
+
+  /* ══════════════════════════════════════════════════════
+     RESPONSIVE
+     En pantallas menores a 580px los grids de 2 columnas
+     colapsan a 1 columna para mayor legibilidad en móvil.
+     ══════════════════════════════════════════════════════ */
+  @media(max-width:580px){
+    .input-grid { grid-template-columns: 1fr; }
+    .metrics-row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+
+<!-- onload="brython()" inicializa el intérprete Python al terminar de cargar la página -->
+<body onload="brython()">
+
+<div class="container">
+
+  <!-- ════════════════════════════════════════════════
+       ENCABEZADO PRINCIPAL
+       ════════════════════════════════════════════════ -->
+  <header>
+    <!-- Badge decorativo que etiqueta el tipo de problema -->
+    <div class="logo-chip">Problema de ecuaciones diferenciales</div>
+    <!-- Título con énfasis en itálica -->
+    <h1>FlashStore <em>Engine</em></h1>
+    <!-- Descripción del objetivo -->
+    <p class="subtitle">¿En qué minuto exacto colapsará el servidor durante Black Friday? — resuelto por <strong>variables separables</strong></p>
+    <!-- Puntos decorativos de colores -->
+    <div class="dots-row">
+      <div class="dot rose"></div>
+      <div class="dot lav"></div>
+      <div class="dot mint"></div>
+      <div class="dot peach"></div>
+    </div>
+  </header>
+
+  <!-- ════════════════════════════════════════════════
+       FASE 1 — INGRESO DE LA ECUACIÓN DIFERENCIAL
+       Única tarjeta visible desde el inicio (clase "visible").
+       El usuario ingresa la ecuación y presiona validar.
+       ════════════════════════════════════════════════ -->
+  <div class="card c-lav visible" id="card1">
+    <div class="corner-art">∫</div>  <!-- símbolo decorativo de integral -->
+    <div class="card-top">
+      <span class="phase-pill p1">Fase 1</span>
+      <span class="card-title">Ingresa la ecuación diferencial</span>
+    </div>
+    <!-- Campo prellenado con el modelo estándar del problema -->
+    <div class="field">
+      <label>Ecuación diferencial (forma estándar)</label>
+      <input type="text" id="eq_input" value="dU/dt + kU = L" spellcheck="false">
+    </div>
+    <!-- Descripción de las variables del modelo matemático -->
+    <p style="font-size:13px; color:var(--ink-dim); margin-bottom:1.2rem; line-height:1.7;">
+      La ecuación modela la cantidad de usuarios <strong>U(t)</strong> simultáneos en el servidor,
+      donde <strong>L</strong> es la tasa de entrada y <strong>k</strong> la tasa de salida.
+    </p>
+    <!-- Botón que llama a verificar_modelo() en Python -->
+    <button class="btn btn-lav" id="btn_verificar">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8l3 3 6-6"/></svg>
+      Validar modelo simbólico
+    </button>
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       FASE 1 · RESULTADO — DERIVACIÓN PASO A PASO
+       Oculto al inicio. Aparece al hacer clic en "Validar".
+       Muestra la resolución completa por variables separables.
+       ════════════════════════════════════════════════ -->
+  <div class="card c-lav hidden" id="card1r">
+    <div class="corner-art">dx</div>
+    <div class="card-top">
+      <span class="phase-pill p1">Fase 1 · Solución</span>
+      <span class="card-title">Método de variables separables — paso a paso</span>
+    </div>
+
+    <!-- Bloque 1: separar las variables a cada lado de la ecuación -->
+    <div class="math-block">
+      <div class="blabel lav">Separación de variables</div>
+      <div class="step"><span class="sn lav">1</span><span>Reescribir: &nbsp; dU/dt = L − kU</span></div>
+      <div class="step"><span class="sn lav">2</span><span>Separar variables: &nbsp; <span class="hl-lav">dU / (L − kU) = dt</span></span></div>
+    </div>
+
+    <!-- Bloque 2: integrar ambos lados con sustitución u = L - kU -->
+    <div class="math-block">
+      <div class="blabel mint">Integración de ambos lados</div>
+      <div class="step"><span class="sn mint">3</span><span>∫ dU/(L − kU) = ∫ dt</span></div>
+      <div class="step"><span class="sn mint">4</span><span>Sustituir u = L − kU &nbsp;→&nbsp; du = −k dU &nbsp;→&nbsp; dU = −du/k</span></div>
+      <div class="step"><span class="sn mint">5</span><span>∫ (−1/k) · du/u = ∫ dt</span></div>
+      <div class="step"><span class="sn mint">6</span><span><span class="hl-mint">−(1/k)·ln|L − kU| = t + C₁</span></span></div>
+    </div>
+
+    <!-- Bloque 3: despejar U(t) de la ecuación resultante -->
+    <div class="math-block">
+      <div class="blabel peach">Despejar U(t)</div>
+      <div class="step"><span class="sn peach">7</span><span>ln|L − kU| = −kt − kC₁</span></div>
+      <div class="step"><span class="sn peach">8</span><span>|L − kU| = e<sup>−kC₁</sup> · e<sup>−kt</sup> &nbsp;→&nbsp; L − kU = A·e<sup>−kt</sup></span></div>
+      <div class="step"><span class="sn peach">9</span><span>kU = L − A·e<sup>−kt</sup></span></div>
+      <div class="step"><span class="sn peach">10</span><span><strong>Solución general: &nbsp;<span class="hl-peach">U(t) = L/k − (A/k)·e<sup>−kt</sup></span></strong></span></div>
+      <!-- Nota aclaratoria sobre la constante de integración -->
+      <div class="step" style="margin-top:8px; font-size:12px; color:var(--ink-dim)"><span></span><span>Donde C = −A/k es la constante de integración que determinaremos con la condición inicial.</span></div>
+    </div>
+
+    <p style="font-size:13px; color:var(--mint-dk); margin-top:.5rem;">✦ Modelo validado. Ahora ingresa los parámetros del escenario.</p>
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       FASE 2 — PARÁMETROS NUMÉRICOS DEL ESCENARIO
+       Oculto al inicio. Aparece después de validar.
+       El usuario ingresa los 4 valores del problema.
+       ════════════════════════════════════════════════ -->
+  <div class="card c-mint hidden" id="card2">
+    <div class="corner-art">k</div>
+    <div class="card-top">
+      <span class="phase-pill p2">Fase 2</span>
+      <span class="card-title">Parámetros del escenario Black Friday</span>
+    </div>
+    <!-- Grid 2×2 con los 4 parámetros del modelo -->
+    <div class="input-grid">
+      <!-- U(0): condición inicial — usuarios al arrancar el evento -->
+      <div class="field">
+        <label>U(0) — usuarios iniciales</label>
+        <input type="number" id="val_u0" value="120" step="1">
+      </div>
+      <!-- L: cuántos usuarios entran por minuto -->
+      <div class="field">
+        <label>L — tasa de entrada (usuarios/min)</label>
+        <input type="number" id="val_l" value="45" step="1">
+      </div>
+      <!-- k: proporción de usuarios que salen por minuto -->
+      <div class="field">
+        <label>k — tasa de salida (min⁻¹)</label>
+        <input type="number" id="val_k" value="0.08" step="0.01">
+      </div>
+      <!-- Umax: a partir de este valor el servidor colapsa -->
+      <div class="field">
+        <label>U<sub>max</sub> — capacidad máxima del servidor</label>
+        <input type="number" id="val_umax" value="500" step="1">
+      </div>
+    </div>
+    <!-- Botón que llama a resolver() en Python -->
+    <button class="btn btn-mint" id="btn_resolver">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M8 5v3l2 2"/></svg>
+      Resolver problema completo
+    </button>
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       FASE 3 — TABLA DE CONDICIONES
+       El <tbody> se rellena dinámicamente desde Python
+       con los datos conocidos y los por encontrar.
+       ════════════════════════════════════════════════ -->
+  <div class="card c-peach hidden" id="card3">
+    <div class="corner-art">?</div>
+    <div class="card-top">
+      <span class="phase-pill p3">Fase 3</span>
+      <span class="card-title">Tabla de condiciones del problema</span>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Símbolo</th><th>Significado</th><th>Valor</th><th>Estado</th></tr></thead>
+        <!-- tbody se inyecta con innerHTML desde Python -->
+        <tbody id="tabla_body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       FASE 4 — CÁLCULO DE LA CONSTANTE C
+       Contenido completamente generado por Python
+       aplicando U(0) a la solución general.
+       ════════════════════════════════════════════════ -->
+  <div class="card c-sky hidden" id="card4">
+    <div class="corner-art">C</div>
+    <div class="card-top">
+      <span class="phase-pill p4">Fase 4</span>
+      <span class="card-title">Cálculo de la constante C con condición inicial</span>
+    </div>
+    <!-- Contenedor vacío que Python llenará con los pasos -->
+    <div id="steps_constante"></div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════
+       FASE 5 — RESPUESTA FINAL Y GRÁFICA
+       Todo el contenido es generado dinámicamente por Python.
+       Incluye: alerta, métricas, pasos algebraicos y canvas.
+       ════════════════════════════════════════════════ -->
+  <div class="card c-rose hidden" id="card5">
+    <div class="corner-art">t*</div>
+    <div class="card-top">
+      <span class="phase-pill p5">Fase 5</span>
+      <span class="card-title">Respuesta: minuto exacto de colapso</span>
+    </div>
+    <!-- Alerta roja (colapso) o verde (sistema estable) — Python elige cuál -->
+    <div id="status_alert"></div>
+    <!-- Tarjetas de métricas: tiempo de colapso y punto de equilibrio -->
+    <div class="metrics-row" id="metricas"></div>
+    <!-- Línea divisora con texto -->
+    <div class="divider"><span>Procedimiento de despeje</span></div>
+    <!-- Pasos del despeje algebraico de t* -->
+    <div id="steps_colapso"></div>
+    <!-- Canvas donde Python dibuja la gráfica de U(t) -->
+    <div class="canvas-wrap"><canvas id="mainCanvas"></canvas></div>
+  </div>
+
+</div><!-- /container -->
+
+
+<!-- ════════════════════════════════════════════════════════════
+     SCRIPT PYTHON — ejecutado en el navegador mediante Brython
+     ════════════════════════════════════════════════════════════ -->
+<script type="text/python">
+from browser import document, window, timer  # DOM, objeto window, temporizadores
+import math  # logaritmos y exponenciales
+
+
+# ──────────────────────────────────────────────────────────────
+# FUNCIONES AUXILIARES
+# ──────────────────────────────────────────────────────────────
+
+def show(id):
+    """
+    Muestra una tarjeta oculta con animación de entrada CSS.
+
+    Flujo:
+    1. Quita 'hidden' (display:none) del elemento.
+    2. Tras 30ms agrega 'visible' → activa la transición CSS
+       (opacity 0→1 y translateY 18px→0).
+    3. Tras 80ms hace scroll suave hasta el elemento.
+
+    El pequeño delay es necesario porque el navegador necesita
+    al menos un frame de renderizado entre quitar 'hidden'
+    y añadir 'visible' para que la transición CSS funcione.
+    """
+    el = document[id]
+    el.classList.remove("hidden")
+    def add_visible():
+        el.classList.add("visible")
+    def scroll_to():
+        el.scrollIntoView({"behavior": "smooth", "block": "start"})
+    timer.set_timeout(add_visible, 30)
+    timer.set_timeout(scroll_to, 80)
+
+def fmt(n, decimals=4):
+    """Formatea un número con la cantidad de decimales indicada."""
+    return f"{n:.{decimals}f}"
+
+
+# ──────────────────────────────────────────────────────────────
+# FASE 1: VALIDAR EL MODELO SIMBÓLICO
+# ──────────────────────────────────────────────────────────────
+
+def verificar_modelo(ev):
+    """
+    Muestra la derivación algebraica (card1r) y el formulario
+    de parámetros (card2) al hacer clic en 'Validar modelo'.
+    El modelo es fijo; no valida textualmente la ecuación.
+    """
+    show("card1r")  # mostrar resolución por variables separables
+    show("card2")   # mostrar formulario de parámetros
+
+# Enlazar el evento click del botón con la función Python
+document["btn_verificar"].bind("click", verificar_modelo)
+
+
+# ──────────────────────────────────────────────────────────────
+# FASES 2-5: RESOLVER EL PROBLEMA COMPLETO
+# ──────────────────────────────────────────────────────────────
+
+def resolver(ev):
+    """
+    Lee los 4 parámetros del formulario y ejecuta todo el proceso:
+      1. Construye la tabla de condiciones (Fase 3)
+      2. Calcula la constante C con U(0) (Fase 4)
+      3. Calcula t* donde U(t*) = Umax, si existe (Fase 5)
+      4. Dibuja la gráfica de U(t) en el canvas
+    """
+
+    # ── Leer parámetros del formulario ──────────────────────────
+    u0   = float(document["val_u0"].value)    # U(0): condición inicial
+    L    = float(document["val_l"].value)     # L: tasa de entrada
+    k    = float(document["val_k"].value)     # k: tasa de salida
+    umax = float(document["val_umax"].value)  # Umax: capacidad máxima
+
+    lk = L / k      # punto de equilibrio: U(∞) → L/k cuando t → ∞
+    C  = u0 - lk    # constante: de U(0) = lk + C·e^0  →  C = U(0) - L/k
+
+
+    # ════════════════════════════════════════════════════════════
+    # FASE 3: TABLA DE CONDICIONES
+    # ════════════════════════════════════════════════════════════
+
+    # Definir las filas: (símbolo HTML, descripción, valor, tipo)
+    # tipo 'known' = dato dado | tipo 'find' = por calcular
+    filas = [
+        ("U(0)",              "Usuarios simultáneos al iniciar Black Friday",  f"{int(u0)} usuarios",     "known"),
+        ("L",                 "Tasa de afluencia de nuevos usuarios",           f"{int(L)} usuarios/min",  "known"),
+        ("k",                 "Tasa de salida / disipación",                    f"{k} min⁻¹",              "known"),
+        ("U<sub>max</sub>",   "Capacidad máxima del servidor",                  f"{int(umax)} usuarios",   "known"),
+        ("C",                 "Constante de integración (condición inicial)",   "¿?",                      "find"),
+        ("t*",                "Minuto exacto en que el servidor colapsa",       "¿?",                      "find"),
+    ]
+    # Construir filas HTML dinámicamente e inyectarlas en el tbody
+    filas_html = ""
+    for sym, sig, val, tipo in filas:
+        tag_cls  = "tag-known" if tipo == "known" else "tag-find"
+        tag_txt  = "Dato conocido"  if tipo == "known" else "Por encontrar"
+        filas_html += f"""<tr>
+            <td class="sym">{sym}</td>
+            <td style="color:var(--ink-soft);font-family:'DM Sans',sans-serif;">{sig}</td>
+            <td>{val}</td>
+            <td><span class="tag {tag_cls}">{tag_txt}</span></td>
+        </tr>"""
+    document["tabla_body"].innerHTML = filas_html
+    show("card3")
+
+
+    # ════════════════════════════════════════════════════════════
+    # FASE 4: CÁLCULO DE LA CONSTANTE C
+    # Aplicar condición inicial: U(0) = L/k + C·e^(0) → C = U(0) - L/k
+    # ════════════════════════════════════════════════════════════
+
+    signo_c = "+" if C >= 0 else "−"  # signo de C para mostrarlo en la fórmula
+    # Solución particular con los valores numéricos ya sustituidos
+    sol_particular = (
+        f"U(t) = {fmt(lk,2)} {signo_c} {fmt(abs(C),2)} · e<sup>−{k}t</sup>"
+    )
+    document["steps_constante"].innerHTML = f"""
+      <div class="math-block">
+        <div class="blabel sky">Aplicar condición inicial U(0) = {int(u0)}</div>
+        <div class="step"><span class="sn sky">1</span><span>Solución general: &nbsp; U(t) = L/k + C·e<sup>−kt</sup></span></div>
+        <div class="step"><span class="sn sky">2</span><span>Sustituir t = 0 y U(0) = {int(u0)}:</span></div>
+        <div class="step"><span class="sn sky">3</span><span>{int(u0)} = ({L}/{k}) + C · e<sup>0</sup></span></div>
+        <div class="step"><span class="sn sky">4</span><span>{int(u0)} = {fmt(lk,4)} + C</span></div>
+        <div class="step"><span class="sn sky">5</span><span><strong>C = {int(u0)} − {fmt(lk,4)} = <span class="hl-sky">{fmt(C,4)}</span></strong></span></div>
+      </div>
+      <div class="math-block">
+        <div class="blabel peach">Solución particular del problema</div>
+        <div class="step"><span class="sn peach">✦</span><span><strong>{sol_particular}</strong></span></div>
+      </div>"""
+    show("card4")
+
+
+    # ════════════════════════════════════════════════════════════
+    # FASE 5: TIEMPO DE COLAPSO t*
+    # Resolver U(t*) = Umax para t*:
+    #   Umax = lk + C·e^(-k·t*)
+    #   e^(-k·t*) = (Umax - lk) / C
+    #   -k·t* = ln((Umax - lk) / C)
+    #   t* = -ln((Umax - lk) / C) / k
+    #
+    # El colapso ocurre solo si:
+    #   - C ≠ 0 (la curva no es constante)
+    #   - (Umax - lk) / C > 0 (argumento del ln positivo)
+    #   - t* > 0 (colapso en el futuro, no en el pasado)
+    # ════════════════════════════════════════════════════════════
+
+    t_col     = -1.0   # tiempo de colapso (−1 si no ocurre)
+    collapses = False  # bandera de colapso
+
+    if C != 0:
+        arg = (umax - lk) / C   # argumento del logaritmo natural
+        if arg > 0:
+            t_col     = -math.log(arg) / k   # despeje de t*
+            collapses = t_col > 0 and math.isfinite(t_col)
+
+    # ── Caso 1: SÍ hay colapso ──────────────────────────────────
+    if collapses:
+        arg_val = (umax - lk) / C   # argumento del ln (calculado)
+        ln_val  = math.log(arg_val)  # valor del logaritmo
+
+        # Alerta roja de peligro
+        document["status_alert"].innerHTML = f"""
+            <div class="alert alert-danger">
+              <span class="alert-icon">⚠</span>
+              Servidor en riesgo — colapso estimado en <strong>t* = {fmt(t_col,2)} min</strong>
+            </div>"""
+        # Métricas: tiempo de colapso y punto de equilibrio
+        document["metricas"].innerHTML = f"""
+            <div class="metric danger"><div class="ml">Colapso en</div>
+              <div class="mv">{fmt(t_col,2)} <span style="font-size:1rem">min</span></div></div>
+            <div class="metric"><div class="ml">Equilibrio L/k</div>
+              <div class="mv">{fmt(lk,1)} <span style="font-size:1rem">usuarios</span></div></div>"""
+        # Pasos del despeje algebraico de t*
+        document["steps_colapso"].innerHTML = f"""
+          <div class="math-block">
+            <div class="blabel rose">Despejar t* donde U(t*) = U<sub>max</sub> = {int(umax)}</div>
+            <div class="step"><span class="sn rose">1</span><span>Igualar: &nbsp; {fmt(lk,2)} {signo_c} {fmt(abs(C),2)}·e<sup>−{k}t</sup> = {int(umax)}</span></div>
+            <div class="step"><span class="sn rose">2</span><span>{fmt(abs(C),2)}·e<sup>−{k}t</sup> = {int(umax)} − {fmt(lk,2)}</span></div>
+            <div class="step"><span class="sn rose">3</span><span>e<sup>−{k}t</sup> = {fmt(arg_val,6)}</span></div>
+            <div class="step"><span class="sn rose">4</span><span>Aplicar ln: &nbsp; −{k}·t = ln({fmt(arg_val,6)}) = {fmt(ln_val,6)}</span></div>
+            <div class="step"><span class="sn rose">5</span><span><strong>t* = {fmt(-ln_val,6)} / {k} = <span class="hl-rose">{fmt(t_col,2)} minutos</span></strong></span></div>
+          </div>"""
+
+    # ── Caso 2: NO hay colapso ──────────────────────────────────
+    else:
+        # Alerta verde: sistema estable
+        document["status_alert"].innerHTML = f"""
+            <div class="alert alert-safe">
+              <span class="alert-icon">✦</span>
+              Sistema resiliente — U(t) no alcanza U<sub>max</sub> = {int(umax)} con estos parámetros.
+            </div>"""
+        document["metricas"].innerHTML = f"""
+            <div class="metric safe"><div class="ml">Colapso</div><div class="mv">No ocurre</div></div>
+            <div class="metric"><div class="ml">Equilibrio L/k</div>
+              <div class="mv">{fmt(lk,1)} <span style="font-size:1rem">usuarios</span></div></div>"""
+        # Explicación del comportamiento asintótico (U converge sin colapsar)
+        document["steps_colapso"].innerHTML = f"""
+          <div class="math-block">
+            <div class="blabel mint">Verificación del comportamiento a largo plazo</div>
+            <div class="step"><span class="sn mint">1</span><span>Cuando t → ∞: &nbsp; e<sup>−kt</sup> → 0</span></div>
+            <div class="step"><span class="sn mint">2</span><span>Por lo tanto U(∞) = L/k = {fmt(lk,2)} usuarios</span></div>
+            <div class="step"><span class="sn mint">3</span><span>Como {fmt(lk,2)} &lt; {int(umax)} = U<sub>max</sub>, el sistema converge sin colapsar.</span></div>
+          </div>"""
+        t_col = 120.0  # límite de tiempo para la gráfica cuando no hay colapso
+
+    show("card5")
+    # Dibujar la gráfica 200ms después para que el canvas ya esté visible
+    timer.set_timeout(lambda: draw_graph(u0, L, k, C, umax, t_col, collapses), 200)
+
+# Enlazar el clic del botón con la función resolver
+document["btn_resolver"].bind("click", resolver)
+
+
+# ──────────────────────────────────────────────────────────────
+# GRÁFICA: dibujar U(t) con la Canvas 2D API
+# ──────────────────────────────────────────────────────────────
+
+def draw_graph(u0, L, k, C, umax, tc, collapses):
+    """
+    Dibuja la curva U(t) = L/k + C·e^(-kt) en el <canvas>.
+
+    Elementos dibujados:
+    - Fondo crema
+    - Grid de líneas guía (6×6)
+    - Ejes X (tiempo en min) e Y (usuarios)
+    - Etiquetas numéricas en ambos ejes
+    - Línea de equilibrio L/k (menta, punteada)
+    - Línea de Umax (rosa, punteada)
+    - Curva U(t) con degradado lavanda → rosa → durazno
+    - Punto inicial U(0) en lavanda
+    - Punto de colapso t* en rosa (solo si collapses=True)
+    """
+
+    # ── Configurar resolución del canvas con DPI correcto ─────
+    canvas = document["mainCanvas"]
+    ctx    = canvas.getContext("2d")
+    # devicePixelRatio evita borrosidad en pantallas Retina/HiDPI
+    dpr    = window.devicePixelRatio or 1
+    rect   = canvas.getBoundingClientRect()  # tamaño CSS del canvas
+    w_css  = rect.width
+    h_css  = rect.height
+    # El canvas real tiene más píxeles que los CSS para mayor nitidez
+    canvas.width  = int(w_css * dpr)
+    canvas.height = int(h_css * dpr)
+    ctx.scale(dpr, dpr)  # escalar el contexto para compensar
+    w, h = w_css, h_css  # trabajar en coordenadas CSS
+
+    lk = L / k  # punto de equilibrio (asíntota horizontal)
+
+    # Márgenes internos del área de dibujo
+    pad_t, pad_r, pad_b, pad_l = 30, 24, 44, 58
+
+    # Rangos máximos de los ejes (con margen extra para legibilidad)
+    max_t = max(tc * 1.6, 80)
+    max_u = max(umax * 1.2, u0 * 1.35, lk * 1.4)
+
+    # Funciones de conversión: coordenadas matemáticas → píxeles del canvas
+    def mx(t): return pad_l + (t / max_t) * (w - pad_l - pad_r)
+    def my(u): return h - pad_b - (u / max_u) * (h - pad_t - pad_b)
+    # Nota: Y crece hacia abajo en el canvas, por eso se invierte con h - pad_b
+
+    # ── Fondo ─────────────────────────────────────────────────
+    ctx.fillStyle = "#fdf8f2"
+    ctx.fillRect(0, 0, w, h)
+
+    # ── Grid de líneas guía ────────────────────────────────────
+    ctx.strokeStyle = "rgba(212,197,249,0.35)"  # lavanda muy suave
+    ctx.lineWidth = 1
+    for i in range(6):
+        # Línea horizontal (referencia de usuarios)
+        yt = h - pad_b - (i/5) * (h - pad_t - pad_b)
+        ctx.beginPath(); ctx.moveTo(pad_l, yt); ctx.lineTo(w - pad_r, yt); ctx.stroke()
+        # Línea vertical (referencia de tiempo)
+        xt = pad_l + (i/5) * (w - pad_l - pad_r)
+        ctx.beginPath(); ctx.moveTo(xt, pad_t); ctx.lineTo(xt, h - pad_b); ctx.stroke()
+
+    # ── Ejes principales ──────────────────────────────────────
+    ctx.strokeStyle = "rgba(107,95,130,0.4)"
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(pad_l, pad_t); ctx.lineTo(pad_l, h - pad_b); ctx.lineTo(w - pad_r, h - pad_b)
+    ctx.stroke()
+
+    # ── Etiquetas numéricas de los ejes ───────────────────────
+    ctx.fillStyle = "#a394b8"
+    ctx.font = "11px DM Sans, sans-serif"
+    for i in range(6):
+        # Eje X: valores de tiempo
+        tv = (i/5) * max_t
+        ctx.textAlign = "center"
+        ctx.fillText(str(round(tv)), mx(tv), h - pad_b + 16)
+        # Eje Y: valores de usuarios
+        uv = (i/5) * max_u
+        ctx.textAlign = "right"
+        ctx.fillText(str(round(uv)), pad_l - 8, my(uv) + 4)
+    # Títulos de los ejes
+    ctx.textAlign = "center"
+    ctx.fillText("tiempo (min)", w/2, h - 4)
+    ctx.save()
+    ctx.translate(13, h/2)
+    ctx.rotate(-math.pi/2)  # rotar 90° para el título del eje Y
+    ctx.fillText("usuarios U(t)", 0, 0)
+    ctx.restore()
+
+    # ── Línea horizontal de equilibrio L/k (menta punteada) ───
+    ctx.strokeStyle = "#5ecfa4"
+    ctx.setLineDash([6, 4])  # 6px línea, 4px espacio
+    ctx.lineWidth = 1.5
+    ctx.beginPath(); ctx.moveTo(pad_l, my(lk)); ctx.lineTo(w - pad_r, my(lk)); ctx.stroke()
+    ctx.setLineDash([])  # restablecer línea sólida
+    ctx.fillStyle = "#1e7a58"
+    ctx.textAlign = "left"
+    ctx.font = "11px DM Sans, sans-serif"
+    ctx.fillText(f"equilibrio L/k = {round(lk)}", pad_l + 8, my(lk) - 6)
+
+    # ── Línea horizontal de Umax (rosa punteada) ──────────────
+    ctx.strokeStyle = "#e8848c"
+    ctx.setLineDash([8, 4])  # 8px línea, 4px espacio
+    ctx.lineWidth = 1.8
+    ctx.beginPath(); ctx.moveTo(pad_l, my(umax)); ctx.lineTo(w - pad_r, my(umax)); ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = "#b84d5a"
+    ctx.textAlign = "left"
+    ctx.fillText(f"U_max = {int(umax)}", pad_l + 8, my(umax) - 6)
+
+    # ── Curva U(t) con degradado de color ─────────────────────
+    # Gradiente horizontal: lavanda → rosa → durazno
+    grad = ctx.createLinearGradient(pad_l, 0, w - pad_r, 0)
+    grad.addColorStop(0,   "#9b7fe8")  # lavanda al inicio
+    grad.addColorStop(0.5, "#e8848c")  # rosa en el centro
+    grad.addColorStop(1,   "#f4a35c")  # durazno al final
+    ctx.strokeStyle = grad
+    ctx.lineWidth = 3
+    ctx.lineJoin = "round"
+    ctx.beginPath()
+    for n in range(301):  # 301 puntos para una curva suave
+        t = (n / 300) * max_t          # tiempo en este punto
+        u = lk + C * math.exp(-k * t)  # U(t) = L/k + C·e^(-kt)
+        if n == 0:
+            ctx.moveTo(mx(t), my(u))   # primer punto: solo posicionar
+        else:
+            ctx.lineTo(mx(t), my(u))   # demás puntos: trazar segmento
+    ctx.stroke()
+
+    # ── Punto de inicio U(0) ──────────────────────────────────
+    ctx.fillStyle = "#9b7fe8"  # lavanda
+    ctx.beginPath(); ctx.arc(mx(0), my(u0), 5, 0, 2*math.pi); ctx.fill()
+    ctx.fillStyle = "#5e3fa3"
+    ctx.textAlign = "left"
+    ctx.font = "500 11px DM Sans, sans-serif"
+    ctx.fillText(f"U(0) = {int(u0)}", mx(0) + 8, my(u0) + 4)
+
+    # ── Punto de colapso t* (solo si hay colapso) ─────────────
+    if collapses and tc > 0:
+        cx2, cy2 = mx(tc), my(umax)
+        # Círculo rojo en el punto de colapso
+        ctx.fillStyle = "#e8848c"
+        ctx.beginPath(); ctx.arc(cx2, cy2, 6, 0, 2*math.pi); ctx.fill()
+        # Línea vertical punteada desde el punto hasta el eje X
+        ctx.strokeStyle = "rgba(232,132,140,0.4)"
+        ctx.lineWidth = 1
+        ctx.setLineDash([3, 3])
+        ctx.beginPath(); ctx.moveTo(cx2, cy2); ctx.lineTo(cx2, h - pad_b); ctx.stroke()
+        ctx.setLineDash([])
+        # Etiqueta con el valor exacto de t*
+        ctx.fillStyle = "#b84d5a"
+        ctx.textAlign = "center"
+        ctx.font = "500 12px DM Sans, sans-serif"
+        ctx.fillText(f"t* = {tc:.1f} min", cx2, cy2 - 14)
+</script>
+</body>
+</html>
